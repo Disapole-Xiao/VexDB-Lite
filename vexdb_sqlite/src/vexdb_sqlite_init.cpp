@@ -7,7 +7,9 @@ SQLITE_EXTENSION_INIT1
 #include "vexdb_sqlite.h"
 #include "agent_files/vexfs_sqlite.h"
 #include "functions/distance_functions.h"
+#include "functions/hybrid_schema.h"
 #include "vtab/graph_index_vtab.h"
+#include "vtab/hybrid_candidates_vtab.h"
 
 #ifndef VEXDB_SQLITE_GIT_HASH
 #define VEXDB_SQLITE_GIT_HASH "unknown"
@@ -46,6 +48,17 @@ extern "C" int vexdb_sqlite_register(sqlite3 *db) {
         return SQLITE_ERROR;  // host SQLite too old (need >= 3.24)
     }
     int rc = sqlite3_create_module(db, "GRAPH_INDEX", &vexdb_graph_index_module, nullptr);
+    if (rc != SQLITE_OK) return rc;
+
+    rc = sqlite3_create_module(db, "vexdb_hybrid_candidates",
+                               &vexdb_hybrid_candidates_module, nullptr);
+    if (rc != SQLITE_OK) return rc;
+
+    rc = sqlite3_create_module(db, "vexdb_hybrid_search",
+                               &vexdb_hybrid_search_module, nullptr);
+    if (rc != SQLITE_OK) return rc;
+
+    rc = vexdb_register_hybrid_schema(db);
     if (rc != SQLITE_OK) return rc;
 
     rc = vexdb_sqlite_register_distance_functions(db);

@@ -186,11 +186,37 @@ elseif(_VEX_TARGET_ARCH MATCHES "aarch64|arm64")
     )
 endif()
 
+# Keep the headers and the matching dictionary together. Offline builders can
+# supply the same pinned archive via -DVEXDB_CPPJIEBA_ARCHIVE=/path/to/file.
+set(VEXDB_CPPJIEBA_ARCHIVE "${CMAKE_BINARY_DIR}/cppjieba-cbdf949eadb8887f060473b5dc6d3194655c8bef.tar.gz"
+    CACHE FILEPATH "Pinned CppJieba source and dictionary archive")
+set(JIEBA_SHA256 "450d7670631f70624361c979bcc99fb645919df7f1896da2c0ef58084540f778")
+if(NOT EXISTS "${VEXDB_CPPJIEBA_ARCHIVE}")
+    file(DOWNLOAD "https://codeload.github.com/yanyiwu/cppjieba/tar.gz/cbdf949eadb8887f060473b5dc6d3194655c8bef"
+         "${VEXDB_CPPJIEBA_ARCHIVE}" TLS_VERIFY ON EXPECTED_HASH "SHA256=${JIEBA_SHA256}")
+endif()
+file(SHA256 "${VEXDB_CPPJIEBA_ARCHIVE}" JIEBA_ACTUAL)
+if(NOT JIEBA_ACTUAL STREQUAL JIEBA_SHA256)
+    message(FATAL_ERROR "Unexpected CppJieba archive: ${VEXDB_CPPJIEBA_ARCHIVE}")
+endif()
+set(JIEBA_ROOT "${CMAKE_BINARY_DIR}/cppjieba-cbdf949eadb8887f060473b5dc6d3194655c8bef")
+execute_process(COMMAND ${CMAKE_COMMAND} -E tar xzf "${VEXDB_CPPJIEBA_ARCHIVE}"
+                WORKING_DIRECTORY "${CMAKE_BINARY_DIR}" RESULT_VARIABLE JIEBA_STATUS)
+if(NOT JIEBA_STATUS EQUAL 0)
+    message(FATAL_ERROR "Failed to unpack CppJieba")
+endif()
+set_source_files_properties(src/functions/hybrid_tokenizer.cpp PROPERTIES
+    INCLUDE_DIRECTORIES "${JIEBA_ROOT}/include"
+    COMPILE_DEFINITIONS "VEXDB_JIEBA_DICT_DIR=\"${JIEBA_ROOT}/dict\"")
+
 set(VEXDB_SQLITE_SRCS
     src/vexdb_sqlite_init.cpp
     src/agent_files/vexfs_sqlite.cpp
     ${REPO_ROOT}/agent_files/mount/common/src/vexfs_checksum.cpp
     src/vtab/graph_index_vtab.cpp
+    src/vtab/hybrid_candidates_vtab.cpp
+    src/functions/hybrid_schema.cpp
+    src/functions/hybrid_tokenizer.cpp
     src/functions/distance_functions.cpp
     src/functions/vector_codec.cpp
     src/distance/vex_distance_entry.cpp
